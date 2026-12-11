@@ -31,3 +31,10 @@ Mỗi thành viên sao chép mục mẫu bên dưới, đổi tiêu đề thành
 - Phần đã làm (file / commit):
 - Điều đã hiểu được:
 - Khó khăn và cách xử lý:
+
+## NguyenDucNhat-2A202603812
+
+- **Vai trò:** Infra & Sweep Lead.
+- **Phần đã làm (file / commit):** Dựng endpoint Qwen3-VL trên Colab T4 qua ngrok, xác nhận self-test HTTP 200; chuẩn bị ba ảnh BYOD; hoàn thiện `find_sweet_spot` trong `src/lab25/sweep.py` (commit `76b7613`, test offline pass); đối chiếu `submission/token_sweep.csv` và viết Mục 3 của `submission/report.md`.
+- **Điều đã hiểu được:** Trên ảnh sweep, tăng ngân sách pixel làm tăng visual tokens nhưng không đảm bảo mô hình khoanh đúng vùng hư hại. Sweet spot là mức thấp nhất đã thử mà box còn đạt IoU ≥ 0.5.
+- **Khó khăn và cách xử lý:** Các dòng dựng trong Python và các dòng đọc từ CSV có kiểu dữ liệu khác nhau. Mình xử lý cờ `box_survived` dưới cả dạng boolean và chuỗi, rồi chuyển `max_pixels` sang số nguyên trước khi chọn mức nhỏ nhất.
