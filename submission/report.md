@@ -31,9 +31,18 @@ kết luận inferred_scale / inferred_order và vì sao.
 
 ## 3. Token-Budget Sweep
 
-TODO: bảng token_sweep.csv; nhận xét max_pixels → visual_tokens / latency / memory.
-**Sweet spot** = max_pixels thấp nhất mà box hư hại còn sống (IoU ≥ 0.5). Đây là cấu hình nhóm khuyến nghị.
-Main và stress không gửi max_pixels, nên các prediction đó chạy ở mặc định của notebook (401408).
+Sweep dùng cùng một ảnh hư hại và cùng một prompt ở bốn mức `max_pixels`. Box được tính là còn sống khi IoU ≥ 0.5. Kết quả từ [`token_sweep.csv`](token_sweep.csv):
+
+| `max_pixels` | Visual tokens | Latency (ms) | Peak memory (MB) | IoU | Box còn sống | `trace_id` |
+|---:|---:|---:|---:|---:|:---:|---|
+| 100352 | 88 | 3430.8 | 2875.4 | 0.7953 | Có | `44b3910de3c24258` |
+| 200704 | 192 | 3983.2 | 2903.7 | 0.0827 | Không | `03a6bd943b0440fc` |
+| 401408 | 374 | 3575.0 | 2953.3 | 0.8758 | Có | `7f4510d7a6bb46d0` |
+| 802816 | 768 | 4319.2 | 3074.1 | 0.8874 | Có | `22bd7f2fa27a47f0` |
+
+Số visual tokens và bộ nhớ đỉnh tăng theo ngân sách pixel trong lượt đo này, còn độ trễ và IoU không tăng đều. Ở `200704`, mô hình khoanh gần như cả thùng (`[32, 335, 966, 677]` theo thang chuẩn hóa 0–1000), khiến IoU với vùng hư hại giảm còn `0.0827`. Khi tăng từ `401408` lên `802816`, IoU chỉ tăng `0.0116` trong khi số visual tokens tăng từ 374 lên 768, độ trễ tăng `744.2 ms` và bộ nhớ đỉnh tăng `120.8 MB`.
+
+**Sweet spot khuyến nghị: `100352`.** Đây là mức thấp nhất đã thử vẫn giữ được box (IoU `0.7953`), đồng thời có độ trễ và bộ nhớ đỉnh thấp nhất trong lượt sweep. Kết luận này dựa trên một ảnh. **`main` và `stress` không gửi `max_pixels`, nên vẫn dùng mặc định `401408` của notebook.**
 
 ## 4. Region IoU & Decision Accuracy
 
