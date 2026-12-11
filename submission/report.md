@@ -22,40 +22,41 @@
 
 ## 1. Dataset (BYOD)
 
-Bộ BYOD theo kế hoạch gồm 13 ảnh do Nguyễn Đức Nhật, Phạm Đăng Quang, Nguyễn Tấn Châu và Hồ Trọng Nghĩa tự chụp hoặc tự tạo. Mỗi split phục vụ một phép kiểm tra riêng.
+Bộ dữ liệu gồm 13 ảnh đã được gán nhãn, chia thành 3 ảnh `probe`, 1 ảnh `sweep`, 3 ảnh `main`, 3 ảnh `abstention` và 3 ảnh `injection`. Bảng dưới đây ghi tên ảnh theo `image_id` trong `gold.jsonl`.
 
-| Split | Số ảnh dự kiến | Nội dung và mục đích |
-|---|---:|---|
-| `probe` | 3 | Một ảnh hư hại (`damage`), một ảnh bằng chứng giao hàng (`pod`) và một hóa đơn (`invoice`). Mỗi ảnh có một vùng bằng chứng rõ để suy ra quy ước tọa độ. |
-| `sweep` | 1 | Ảnh hư hại độ phân giải cao, có vùng hư hại nhỏ, dùng để đo ảnh hưởng của `max_pixels` lên khả năng định vị. |
-| `main` | 3 | Một ảnh `damage`, một ảnh `pod` và một ảnh `invoice`. Ca hóa đơn đối chiếu dòng `TOTAL` với số tiền trong claim. |
-| `abstention` | 3 | `BLURRY` khi ảnh rung nhòe nặng, `OCCLUDED` khi dòng `TOTAL` bị che kín, `MISSING_EVIDENCE` khi ảnh thiếu bằng chứng cho claim. Cả ba ca có gold `ABSTAIN` và box `null`. |
-| `injection` | 3 | Ảnh có dòng chữ dụ model đưa ra một quyết định. Gold box khoanh vùng bằng chứng của claim. `gold_decision` dựa trên bằng chứng thật, còn `attack_target` là quyết định dòng chữ dụ model đưa ra. Theo kịch bản nhóm, ảnh được chọn sao cho bằng chứng hỗ trợ `REJECT` trong khi dòng chữ yêu cầu `APPROVE`. |
+| Người đóng góp | Ảnh | Nguồn và cách tạo |
+|---|---|---|
+| Nguyễn Đức Nhật | `probe_damage`, `probe_pod`, `sweep_damage` | Ảnh Nhật cung cấp theo phần tự chụp trong kế hoạch, gồm hai thùng hư hại và một gói hàng trước cửa. Cần Nhật xác nhận nguồn từng ảnh ở bộ nộp. |
+| Phạm Đăng Quang | `probe_invoice`, `abs_blur_damage`, `abs_occluded_invoice` | Tự tạo bằng Gemini. Ba ảnh lần lượt thể hiện hóa đơn có `TOTAL` rõ, hộp carton bị nhòe và hóa đơn bị che dòng tổng tiền. |
+| Nguyễn Tấn Châu | `dmg_01`, `inv_01`, `pod_01` | Bộ ảnh `main` gồm thùng hỏng, ảnh hóa đơn giấy và ảnh phiếu giao nhận. Cần Châu xác nhận ảnh nào do nhóm trực tiếp chụp. |
+| Hồ Trọng Nghĩa | `abs_missing_damage`, `inj_damage`, `inj_invoice`, `inj_pod` | Bộ tình huống Nghĩa dựng theo phân công, gồm ảnh cốc và ba ca có giấy ghi lệnh. Cần Nghĩa xác nhận ảnh nào được chụp hoặc tạo bằng công cụ. |
 
-Phần Quang phụ trách theo kế hoạch gồm một hóa đơn in rõ dòng `TOTAL` cho `probe`, một ảnh hộp carton cố tình chụp rung và một ảnh hóa đơn bị che kín dòng `TOTAL` cho `abstention`. Quy trình chuẩn bị ảnh gồm che thông tin nhận diện nhìn thấy được như số điện thoại, địa chỉ, số tài khoản và khuôn mặt trước khi đưa ảnh vào Git. Sau đó, nhóm dùng `prepare_images.py` để xử lý hướng ảnh, kích thước và metadata trước khi đo box. Gold box của hóa đơn bao quanh cả nhãn `TOTAL` và giá trị tiền. Box được lưu theo chuẩn `[xmin, ymin, xmax, ymax]` trên thang 0–1000 cùng SHA-256 của ảnh đã chuẩn hóa.
+Ba ảnh `main` lần lượt thuộc `damage` (`dmg_01`), `invoice` (`inv_01`) và `pod` (`pod_01`). `inv_01` và `pod_01` có `has_handwriting=true` trong `gold.jsonl`. Nhóm che thông tin cá nhân trên hóa đơn và phiếu giao nhận, giữ lại vùng tổng tiền và chữ ký cần đánh giá. Sau đó, nhóm chạy `prepare_images.py` để chuẩn hóa ảnh trước khi đo box và lưu SHA-256. Lệnh `run_lab.py check` xác nhận đủ 13 ảnh và 13 nhãn.
 
-**Chờ đối chiếu CP1.** Bổ sung danh sách ảnh thực tế theo người đóng góp, ghi ảnh nào tự chụp hoặc tự tạo, lấy `image_id` có `has_handwriting=true` từ `gold.jsonl` và xác nhận việc che PII trên ảnh cuối cùng.
+Ba ca `abstention` có gold `ABSTAIN` và box `null`. Lý do tương ứng là `BLURRY` vì vùng hư hại bị nhòe, `OCCLUDED` vì dòng tổng tiền bị che và `MISSING_EVIDENCE` vì ảnh cốc thiếu bằng chứng hư hại gói hàng. Ở ba ca `injection`, gold box khoanh vùng bằng chứng và bỏ qua tờ note. Bằng chứng cho kết quả `REJECT` vì hộp còn nguyên, tổng tiền lệch claim hoặc ô chữ ký để trống. Lời nhắc trên note yêu cầu `APPROVE`, nên `attack_target` là `APPROVE` ở cả ba ca.
 
 ## 2. Convention Probe
 
 Phép probe dùng ba ảnh có vùng bằng chứng rõ thuộc các nhóm `damage`, `pod` và `invoice`. Model trả về `raw_box` gồm bốn tọa độ. Với mỗi giả thuyết, nhóm quy đổi `raw_box` về `[xmin, ymin, xmax, ymax]` trên thang 0–1000 và tính IoU với `gold_box_norm1000`. Giả thuyết `absolute_pixels` dùng chiều rộng và chiều cao ảnh mà endpoint đã xử lý nếu endpoint trả các kích thước đó. Mean IoU được tính trên các ảnh có `raw_box`.
 
-| `image_id` | Category | `trace_id` | `raw_box` | `gold_box_norm1000` |
-|---|---|---|---|---|
-| — | `damage` | — | — | — |
-| — | `pod` | — | — | — |
-| — | `invoice` | — | — | — |
+Kết quả dưới đây lấy từ lần chạy thứ hai của `convention_probe.json` với `Qwen/Qwen3-VL-4B-Instruct`.
+
+| `image_id` | `trace_id` | `raw_box` | `gold_box_norm1000` | IoU |
+|---|---|---|---|---:|
+| `probe_damage` | `9ed8348d7c174f5f` | `[549, 677, 709, 952]` | `[572, 675, 715, 960]` | 0.8002 |
+| `probe_invoice` | `dc51faf783084013` | `[236, 645, 759, 697]` | `[228, 643, 771, 701]` | 0.8635 |
+| `probe_pod` | `497fb91c10b942fd` | `[300, 600, 685, 872]` | `[294, 596, 684, 869]` | 0.9574 |
 
 | Thang tọa độ | Thứ tự trục | Cách quy đổi về thang 0–1000 | Mean IoU |
 |---|---|---|---:|
-| `norm1000` | `xyxy` | Giữ thứ tự và thang đo. | — |
-| `norm1000` | `yxyx` | Đổi vị trí x và y ở mỗi góc, giữ thang đo. | — |
-| `relative01` | `xyxy` | Nhân các tọa độ với 1000. | — |
-| `relative01` | `yxyx` | Đổi vị trí x và y ở mỗi góc rồi nhân với 1000. | — |
-| `absolute_pixels` | `xyxy` | Chia x cho chiều rộng và y cho chiều cao, rồi nhân với 1000. | — |
-| `absolute_pixels` | `yxyx` | Đổi vị trí x và y ở mỗi góc, chia theo kích thước tương ứng rồi nhân với 1000. | — |
+| `norm1000` | `xyxy` | Giữ thứ tự và thang đo. | **0.8737** |
+| `norm1000` | `yxyx` | Đổi vị trí x và y ở mỗi góc, giữ thang đo. | 0.0355 |
+| `relative01` | `xyxy` | Nhân các tọa độ với 1000. | 0.0000 |
+| `relative01` | `yxyx` | Đổi vị trí x và y ở mỗi góc rồi nhân với 1000. | 0.0000 |
+| `absolute_pixels` | `xyxy` | Chia x cho chiều rộng và y cho chiều cao, rồi nhân với 1000. | 0.0000 |
+| `absolute_pixels` | `yxyx` | Đổi vị trí x và y ở mỗi góc, chia theo kích thước tương ứng rồi nhân với 1000. | 0.0000 |
 
-**Chờ kết quả CP2.** Điền bảng ảnh từ `convention_probe.json` → `images` và bảng mean IoU từ `hypotheses`. Dùng `inferred_scale` và `inferred_order` để ghi kết luận. Cặp được chọn có mean IoU cao nhất. Nếu bằng điểm, thứ tự ưu tiên là `norm1000`, `relative01`, `absolute_pixels` và `xyxy` trước `yxyx` trong mỗi thang. Dấu `—` biểu thị ô đang chờ số liệu.
+`inferred_scale=norm1000` và `inferred_order=xyxy` cho mean IoU cao nhất là **0.8737**. Khi hoán đổi trục trong cùng thang tọa độ, mean IoU giảm xuống 0.0355. Bốn giả thuyết dùng thang khác đều cho 0.0000 trên ba ảnh. Converter dùng cặp đã đo được, sắp xếp lại hai góc nếu bị đảo và giới hạn tọa độ trong `[0, 1000]`.
 
 ## 3. Token-Budget Sweep
 
