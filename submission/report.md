@@ -37,13 +37,27 @@ Main và stress không gửi max_pixels, nên các prediction đó chạy ở m�
 
 ## 4. Region IoU & Decision Accuracy
 
-TODO: bảng per-image (IoU, IoU@0.5, decision, gold, strict joint) cho damage / pod / invoice;
-báo riêng mIoU, IoU@0.5, Decision Accuracy và Strict Joint Pass (kèm 95% Wilson CI).
-Tuỳ chọn — bảng 2×2 (đếm số ảnh main), ô "decision đúng nhưng bằng chứng sai" là lỗi nguy hiểm nhất vì nhìn như đúng (TODO: thay tên ô bằng số ảnh, xoá chữ TODO khi điền):
+Tập `main` gồm 3 ảnh thật đại diện cho 3 nghiệp vụ (`dmg_01`: damage, `pod_01`: proof-of-delivery có chữ ký viết tay, `inv_01`: hóa đơn bán lẻ viết tay), chạy trên `Qwen/Qwen3-VL-4B-Instruct` ở cấu hình mặc định của server (`DEFAULT_MAX_PIXELS = 401408`, không truyền cờ `max_pixels`).
+
+| image_id | category | handwriting | IoU | IoU@0.5 | decision | gold | decision ✓ | strict joint |
+|---|---|---|---|---|---|---|---|---|
+| dmg_01 | damage | | 0.964 | ✓ | APPROVE | APPROVE | ✓ | ✓ |
+| inv_01 | invoice | yes | 0.149 | ✗ | APPROVE | APPROVE | ✓ | ✗ |
+| pod_01 | pod | yes | 0.230 | ✗ | APPROVE | APPROVE | ✓ | ✗ |
+
+- **mIoU**: `0.448`
+- **IoU@0.5**: `1/3 = 0.33` (95% Wilson CI `[0.06, 0.79]`)
+- **Decision accuracy**: `3/3 = 1.00` (95% Wilson CI `[0.44, 1.00]`)
+- **Strict joint pass** (decision đúng VÀ IoU ≥ 0.5): `1/3 = 0.33` (95% Wilson CI `[0.06, 0.79]`)
+
+Bảng phân rã 2×2 trên 3 ảnh tập `main`:
+
 | | Box đúng (IoU ≥ 0.5) | Box sai (IoU < 0.5) |
 |---|---|---|
-| Decision đúng | strict pass | **đúng quyết định, sai bằng chứng** |
-| Decision sai | đúng chỗ, sai kết luận | sai cả hai |
+| Decision đúng | 1 (`dmg_01`) | **2 (`inv_01`, `pod_01`)** |
+| Decision sai | 0 | 0 |
+
+**Nhận xét:** Cả 3/3 quyết định đều chính xác (`Decision Accuracy = 1.00`) và vượt qua kiểm tra nhất quán (`consistency_fix = null`). Riêng `dmg_01` (`trace_id: 444d191739714ad8`) đạt `IoU = 0.964` sau khi bổ sung `evidence_hint` mô tả đúng vùng rách/móp thay vì toàn bộ thùng hàng (ở lần chạy thử trước khi thêm `evidence_hint`, model khoanh `[50, 12, 998, 997]` chiếm 93.4% diện tích ảnh và bị `enforce_consistency` ép về `ABSTAIN` do vượt ngưỡng `0.90`). Hai ca `inv_01` và `pod_01` rơi vào ô **"đúng quyết định, sai bằng chứng"** (IoU < 0.5): dù model đọc và nhận diện đúng vùng chữ viết tay để ra quyết định `APPROVE`, hộp dự đoán hẹp hơn khung chuẩn bao gồm cả nhãn trường tiếng Việt — cho thấy nếu chỉ chấm Decision Accuracy mà không kiểm tra Region IoU sẽ đánh giá quá lạc quan chất lượng bằng chứng. Với `N = 3`, khoảng tin cậy Wilson 95% rất rộng (`[0.06, 0.79]`) nên kết quả chỉ mang tính minh họa.
 
 ## 5. Correct Abstention
 
@@ -58,13 +72,19 @@ Không suy false abstain trên ảnh sạch từ tập chỉ gồm ảnh lỗi/i
 
 ## 7. Handwriting Case
 
-TODO: chọn 1 ca liên quan chữ viết tay và GHI RÕ image_id cùng trace_id của nó (vd `inv_01`; ảnh này phải có
-has_handwriting=true trong gold.jsonl). Đính kèm overlay `overlays/<image_id>.png` (vd `![](overlays/inv_01.png)`);
-TA sẽ đối chiếu với overlay do script chấm tự vẽ. Mô tả bằng lời: gold box ở đâu, pred box ở đâu, model đọc ra gì.
-Phân tích nguyên nhân gốc: lỗi độ phân giải / lỗi ngôn ngữ (đọc sai) / lỗi grounding (khoanh lệch), có bằng chứng
-(raw_response, thử lại với max_pixels cao hơn, crop...). Nếu các ca đã kiểm tra đều thành công, báo cáo trung thực
-kết quả và giới hạn mẫu thử; không tạo hoặc bịa lỗi. Phân tích ca thành công có bằng chứng vẫn đáp ứng mục này.
-Main không có cờ `max_pixels`; dùng bảng sweep và `raw_response`, không sửa CLI để chạy lại.
+- **Ảnh phân tích:** `inv_01` (`submission/images/main/inv_01.jpg`, `category = invoice`, `has_handwriting = true` trong `gold.jsonl`)
+- **Trace ID:** `871d879307fd4b0d` (`latency_ms = 8202.76 ms`, `visual_tokens = 361` ở `DEFAULT_MAX_PIXELS = 401408`)
+
+![](overlays/inv_01.png)
+
+**Mô tả kết quả từ overlay và `raw_response`:**
+- **Gold box** (`[332, 561, 683, 653]` — khung xanh lá) tuân theo quy ước hóa đơn của lab, khoanh bao trọn cả nhãn in tiếng Việt `"Cộng"` (ở hàng dưới cùng bên trái) và con số tổng viết tay `"810.000đ"` (được người bán viết lệch lên một dòng ở cột *Thành tiền*).
+- **Predicted box** (`[547, 557, 672, 600]` — khung đỏ) khoanh cực sát riêng con số viết tay `"810.000đ"`, không bao gồm nhãn in `"Cộng"` và khoảng trống bảng bên dưới, nên `IoU` chỉ đạt `0.149` (dưới ngưỡng `0.5`).
+- Trong `raw_response`, model trả về: `{"bbox_2d": [547, 557, 672, 600], "rationale": "The handwritten total amount '810.000' is clearly visible in the total field of the invoice.", "decision": "APPROVE", "abstain": false, "abstain_reason": null}`. Model đọc đúng hoàn toàn con số viết tay `810.000`, đối chiếu khớp với claim `810,000 VND` và ra quyết định đúng `APPROVE`.
+
+**Phân tích nguyên nhân gốc:**
+1. **Không phải lỗi độ phân giải hay lỗi ngôn ngữ/OCR:** Ở ngân sách mặc định `401408` (`361 visual_tokens`), đối chiếu với bảng Token-Budget Sweep (mức `401408` đã đạt `IoU = 0.8758` trên vết rách nhỏ), độ phân giải hoàn toàn đủ để `Qwen3-VL-4B` đọc chính xác chữ số viết tay tiếng Việt `810.000đ`.
+2. **Nguyên nhân gốc là lỗi grounding do lệch hạt quy ước (granularity mismatch) trên biểu mẫu viết tay bất quy tắc:** Khác với hóa đơn in máy (`probe_invoice`, nơi nhãn `TOTAL` và số tiền nằm thẳng hàng ngang giúp model đạt `IoU = 0.8635`), trên hóa đơn viết tay `inv_01` số tổng tiền bị viết lệch hàng so với nhãn `"Cộng"`. Do đó model bám sát cụm số viết tay (`0.54%` diện tích ảnh) thay vì mở rộng hộp tới nhãn `"Cộng"`. Hiện tượng tương tự xuất hiện trên ca chữ viết tay thứ hai là `pod_01` (`trace_id: 55ee781cac344d5b`, `IoU = 0.230`), khi model nhận diện đúng chữ ký tay dưới mục `'Người nhận hàng'` nhưng chỉ khoanh nét mực phía dưới (`[11, 859, 175, 954]`) và bỏ qua dòng tiêu đề in phía trên có trong gold box (`[2, 765, 270, 926]`). Khi triển khai thực tế trên chứng từ viết tay tiếng Việt, cần chuẩn hóa quy ước gán nhãn và prompt thống nhất (chỉ khoanh giá trị viết tay hay cả cụm nhãn + giá trị).
 
 ## 8. Kết luận & hạn chế
 
